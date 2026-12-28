@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ledger pipeline: latest run</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f6f4;--ink:#10251f;--card:#fff;--go:#0d7560;--hold:#a8660f;--line:#c9d8d2;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1d19;--ink:#e6f1ed;--card:#152a24;--go:#4fd1b0;--hold:#f0b35a;--line:#2d473f}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 'Source Sans 3',system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:24px}
+h1,h2,b.n{font-family:'Bricolage Grotesque',system-ui,sans-serif}h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.05;margin:24px 0 8px}h2{margin-top:48px}
+#flow{display:flex;flex-wrap:wrap;gap:4px}
+#flow button{flex:1;min-width:130px;text-align:left;font:inherit;color:inherit;background:var(--card);border:0;border-bottom:6px solid var(--line);padding:14px;cursor:pointer}
+#flow button[aria-pressed=true]{border-color:var(--go)}button:focus-visible{outline:3px solid var(--hold)}
+b.n{display:block;font-size:1.7rem}svg{width:100%;height:auto;touch-action:pan-y}td{padding:6px 18px 6px 0;border-bottom:1px solid var(--line)}
+</style></head><body><main>
+<h1>Messy data in, a forecast out</h1><p id="status" role="status">Loading the latest run…</p>
+<h2>Where every record went</h2><div id="flow"></div><p id="why" aria-live="polite"></p>
+<h2>Next 30 days of transaction value</h2><p id="read">Move over the chart to read a day.</p><div id="chart"></div><p id="score"></p>
+<h2>Data quality findings</h2><div style="overflow-x:auto"><table id="dq"></table></div>
+<h2>How it stays safe and runs itself</h2>
+<ul><li>GitHub Actions rebuilds and runs the pipeline daily, in Docker.</li>
+<li>Pipeline containers have no network access; the main run has a read-only filesystem and fixed memory and CPU limits.</li>
+<li>The build job can only read the repository. Only the publish job can deploy.</li>
+<li>This page receives totals only, never individual records.</li>
+<li>If a required column is missing, the run stops and the last good page stays up.</li></ul>
+<p>All data here is synthetic.</p></main>
+<script>
+const $=id=>document.getElementById(id),f=n=>Number(n).toLocaleString('en-ZA');
+fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+const q=d.dq,c=d.contract,s=q.source_record_counts,g=q.gold_layer_record_counts;
+$('status').textContent=`Last successful run: ${new Date(d.run).toLocaleString()}. Pipeline took ${q.execution_duration_seconds} seconds.`;
+const stages=[['Received',c.accepted_lines+c.rejected_lines,'Raw transaction lines as they arrived.'],
+['Passed contract',c.accepted_lines,`${f(c.rejected_lines)} unreadable lines rejected. ${c.notes.join('. ')}`],
+['Bronze',s.transactions_raw,'Stored exactly as accepted, so any run can be audited.'],
+['Gold',g.fact_transactions,'Deduplicated and linked to a known account and customer.']];
+stages.forEach(([name,n,why],i)=>{const b=document.createElement('button');b.innerHTML=`${name}<b class="n">${f(n)}</b>`;
+b.onclick=()=>{[...$('flow').children].forEach(x=>x.setAttribute('aria-pressed',x==b));$('why').textContent=why};$('flow').append(b);if(i==1)b.click()});
+q.dq_issues.forEach(x=>{const r=$('dq').insertRow();[x.issue_type,f(x.records_affected),x.handling_action].forEach(v=>r.insertCell().textContent=String(v).replaceAll('_',' ').toLowerCase())});
+const h=d.history,p=d.forecast,all=[...h,...p],top=Math.max(...all.map(a=>a[3]||a[1])),x=i=>i*900/(all.length-1),y=v=>290-v/top*270,
+path=(a,o,k)=>a.map((r,i)=>`${x(i+o)},${y(r[k])}`).join(' ');
+$('chart').innerHTML=`<svg viewBox="0 0 900 300" role="img" aria-label="Daily history and 30-day forecast">
+<polygon fill="var(--hold)" opacity=".18" points="${path(p,h.length,3)} ${path(p,h.length,2).split(' ').reverse().join(' ')}"/>
+<polyline fill="none" stroke="var(--go)" stroke-width="2" points="${path(h,0,1)}"/>
+<polyline fill="none" stroke="var(--hold)" stroke-width="2" stroke-dasharray="6 4" points="${path(p,h.length,1)}"/><line id="cur" y1="0" y2="300" stroke="var(--ink)" opacity=".4"/></svg>`;
+$('chart').onpointermove=e=>{const b=$('chart').getBoundingClientRect(),i=Math.max(0,Math.min(all.length-1,Math.round((e.clientX-b.left)/b.width*(all.length-1)))),a=all[i];
+$('cur').setAttribute('x1',x(i));$('cur').setAttribute('x2',x(i));$('read').textContent=`${a[0]}: R${f(a[1])}`+(a[3]?` forecast, likely R${f(a[2])} to R${f(a[3])}`:' actual')};
+$('score').textContent=`Tested on the last 14 days, the model was off by ${d.model_error}% on average. Repeating the previous week was off by ${d.naive_error}%.`;
+}).catch(()=>$('status').textContent='No run data yet. Run the Pipeline workflow, then reload.');
+</script></body></html>

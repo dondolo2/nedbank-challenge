@@ -5,3 +5,4 @@ duckdb
 matplotlib
 seaborn
 pandas
+numpy<2

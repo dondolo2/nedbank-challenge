@@ -543,3 +543,7 @@ This creates five PNG charts in the `docs/` directory:
 ---
 
 *Nedbank N\*ovation Data and Analytics Masters 2026 — Data Engineering Track*
+
+## Live dashboard
+
+The Pipeline workflow runs daily on synthetic data and publishes to GitHub Pages. Enable it under Settings > Pages > Source: GitHub Actions.
